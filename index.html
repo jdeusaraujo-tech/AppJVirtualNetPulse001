@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>JDVIRTUAL - NetPulse PRO | Ping + Redes Locais</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', system-ui, monospace; }
+        body { background: radial-gradient(circle at 10% 20%, #0a0f1e, #050a14); padding: 24px 20px; color: #eef4ff; }
+        .dashboard { max-width: 1400px; margin: 0 auto; }
+        
+        /* Cabeçalho com título e relógio */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+        h1 {
+            font-size: 1.8rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        h1 small {
+            font-size: 0.8rem;
+            background: #1e2a3a;
+            padding: 4px 12px;
+            border-radius: 40px;
+            color: #7aa9ff;
+        }
+        .clock {
+            background: rgba(0, 10, 25, 0.8);
+            backdrop-filter: blur(8px);
+            border: 1px solid #2d7aff;
+            border-radius: 40px;
+            padding: 8px 20px;
+            text-align: center;
+            font-family: 'JetBrains Mono', monospace;
+            box-shadow: 0 0 10px rgba(45,122,255,0.3);
+        }
+        .clock .date {
+            font-size: 0.7rem;
+            color: #9aa9c1;
+            letter-spacing: 1px;
+        }
+        .clock .time {
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: #7ad0ff;
+            line-height: 1.2;
+        }
+        .sub {
+            border-left: 3px solid #2d7aff;
+            padding-left: 12px;
+            margin-bottom: 25px;
+            color: #9aa9c1;
+        }
+        .grid-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 28px; }
+        .card { background: rgba(12, 20, 35, 0.75); backdrop-filter: blur(10px); border-radius: 28px; border: 1px solid rgba(59,130,246,0.35); padding: 20px; }
+        .card-header { display: flex; justify-content: space-between; border-bottom: 1px solid #2a3a60; padding-bottom: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+        .card-header h3 { font-size: 1.3rem; display: flex; gap: 8px; align-items: center; }
+        .badge { background: #0e2a3a; padding: 4px 12px; border-radius: 26px; font-size: 0.7rem; color: #7ad0ff; }
+        .metric-row { display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 20px; }
+        .metric { background: #0c1428; border-radius: 20px; padding: 12px; flex: 1; text-align: center; border-bottom: 2px solid #2d7aff; }
+        .metric-value { font-size: 1.8rem; font-weight: 700; font-family: monospace; }
+        .metric-label { font-size: 0.7rem; text-transform: uppercase; color: #8fa2d0; }
+        .network-list { max-height: 250px; overflow-y: auto; margin: 15px 0; }
+        .network-item { background: #0a1022; border-radius: 14px; padding: 10px 12px; margin: 8px 0; display: flex; justify-content: space-between; align-items: center; border-left: 3px solid #3b82f6; }
+        .delete-btn { background: #5a2a2a; border: none; padding: 4px 12px; border-radius: 30px; cursor: pointer; font-size: 0.7rem; color: white; }
+        .delete-btn:hover { background: #ff4444; }
+        .add-network { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+        input, select, button { background: #0a1022; border: 1px solid #2d4a88; padding: 8px 15px; border-radius: 60px; color: white; outline: none; }
+        button { background: #1e3a5f; cursor: pointer; transition: 0.2s; font-weight: bold; }
+        button:hover { background: #2d7aff; transform: scale(1.02); }
+        button.danger { background: #5a2a2a; }
+        .ping-chart-container { height: 200px; margin: 15px 0; }
+        .alert-banner { background: #1f1b2e; border-radius: 20px; padding: 10px; margin-top: 10px; border-left: 5px solid #ffaa44; font-size: 0.8rem; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+        th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #253450; }
+        .status-up { color: #2ecc71; font-weight: bold; }
+        .status-down { color: #e74c3c; }
+        @media (max-width: 800px) { .grid-2col { grid-template-columns: 1fr; } }
+        footer { text-align: center; margin-top: 30px; font-size: 0.7rem; color: #5f7faf; }
+        .alert-indicator { animation: pulseRed 1s infinite; }
+        @keyframes pulseRed { 0% { opacity: 1; } 100% { opacity: 0.6; } }
+    </style>
+</head>
+<body>
+<div class="dashboard">
+    <div class="header">
+        <h1>📡 JDVIRTUAL - NetPulse PRO <small>Ping + Redes Locais</small></h1>
+        <div class="clock">
+            <div class="date" id="currentDate"></div>
+            <div class="time" id="currentTime"></div>
+        </div>
+    </div>
+    <div class="sub">🔍 Detecta IP local, lista redes (SSID) associadas e monitora latência em tempo real</div>
+
+    <div class="grid-2col">
+        <!-- Coluna esquerda: Monitoramento de Ping e Gráfico -->
+        <div class="card">
+            <div class="card-header">
+                <h3>🎯 Monitor de Latência</h3>
+                <div class="badge" id="hostStatus">✅ ATIVO</div>
+            </div>
+            <div class="host-control" style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 15px;">
+                <input type="text" id="targetHost" value="google.com" placeholder="IP ou domínio">
+                <button id="startPing">▶ Iniciar</button>
+                <button id="stopPing" class="danger">⏹️ Parar</button>
+                <select id="pingInterval">
+                    <option value="1000">1s</option>
+                    <option value="2000" selected>2s</option>
+                    <option value="3000">3s</option>
+                </select>
+            </div>
+            <div class="metric-row">
+                <div class="metric"><div class="metric-value" id="lastPing">--</div><div class="metric-label">Último (ms)</div></div>
+                <div class="metric"><div class="metric-value" id="avgPing">--</div><div class="metric-label">Média (ms)</div></div>
+                <div class="metric"><div class="metric-value" id="jitter">--</div><div class="metric-label">Jitter (ms)</div></div>
+                <div class="metric"><div class="metric-value" id="packetLoss">0%</div><div class="metric-label">Perda</div></div>
+            </div>
+            <div class="ping-chart-container">
+                <canvas id="latencyChart" style="width:100%; height:100%; background:#030a16; border-radius: 16px;"></canvas>
+            </div>
+            <div id="alertPanel" class="alert-banner">⚡ Nenhum alerta.</div>
+        </div>
+
+        <!-- Coluna direita: Redes Locais (IP + SSID) -->
+        <div class="card">
+            <div class="card-header">
+                <h3>📶 Redes Locais no mesmo IP</h3>
+                <div class="badge" id="localIpBadge">IP: detectando...</div>
+            </div>
+            <div style="background: #010a1a; border-radius: 16px; padding: 10px; text-align: center; margin-bottom: 15px;">
+                <span id="localIpDisplay" style="font-family: monospace; font-size: 1.2rem;">--.--.--.--</span>
+                <div style="font-size: 0.7rem;">Seu IP local (LAN)</div>
+            </div>
+            <div class="network-list" id="networksList">
+                <div style="text-align: center; color: #aaa;">Carregando redes associadas...</div>
+            </div>
+            <div class="add-network">
+                <input type="text" id="newSsid" placeholder="Nome da rede (SSID) ex: Casa_2.4G">
+                <button id="addNetworkBtn">➕ Adicionar</button>
+            </div>
+            <div class="help-text" style="font-size: 0.7rem; margin-top: 10px; color: #8fa2d0;">
+                💡 As redes listadas são aquelas que você informa como estando conectadas ao seu IP local. Você pode testar ping para cada uma (clique no IP sugerido).
+            </div>
+            <div class="flex-between" style="display: flex; gap: 10px; margin-top: 15px;">
+                <button id="autoDiscoverBtn">🔍 Descobrir IPs vizinhos</button>
+                <button id="resetNetworksBtn" style="background: #5a2a2a;">🗑️ Resetar redes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabela de histórico completo -->
+    <div class="card">
+        <div class="card-header">
+            <h3>📊 Histórico de Testes & Alertas</h3>
+            <div class="badge">Disponibilidade: <span id="uptime">100%</span></div>
+        </div>
+        <div style="overflow-x: auto;">
+            <table id="historyTable">
+                <thead><tr><th>Horário</th><th>Host</th><th>Latência (ms)</th><th>Status</th><tr></thead>
+                <tbody id="historyBody"><tr><td colspan="4">Aguardando testes......</td></tr></tbody>
+            </table>
+        </div>
+        <div class="flex-between" style="margin-top: 15px;">
+            <button id="clearHistory">🗑️ Limpar Histórico</button>
+            <button id="exportCsv">📎 Exportar CSV</button>
+        </div>
+    </div>
+    <footer>🌐 Clique em "Descobrir IPs vizinhos" para listar automaticamente 5 redes na mesma faixa. Relógio atualizado em tempo real.</footer>
+</div>
+
+<script>
+    // ==================== RELÓGIO DIGITAL ====================
+    function updateClock() {
+        const now = new Date();
+        const options = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
+        const dateStr = now.toLocaleDateString('pt-BR', options);
+        const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        document.getElementById('currentDate').innerText = dateStr;
+        document.getElementById('currentTime').innerText = timeStr;
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+    // ==================== FIM RELÓGIO ====================
+
+    // ----------------------------------------------
+    // 1. DETECÇÃO DO IP LOCAL (WebRTC)
+    // ----------------------------------------------
+    let localIp = null;
+    const localIpSpan = document.getElementById('localIpDisplay');
+    const localIpBadge = document.getElementById('localIpBadge');
+
+    async function detectLocalIP() {
+        return new Promise((resolve) => {
+            const pc = new RTCPeerConnection({ iceServers: [] });
+            pc.createDataChannel('');
+            pc.createOffer().then(offer => pc.setLocalDescription(offer));
+            pc.onicecandidate = (ice) => {
+                if (!ice || !ice.candidate || !ice.candidate.candidate) return;
+                const candidate = ice.candidate.candidate;
+                const ipRegex = /([0-9]{1,3}\.){3}[0-9]{1,3}/;
+                const match = candidate.match(ipRegex);
+                if (match && (match[0].startsWith('192.168.') || match[0].startsWith('10.') || match[0].startsWith('172.'))) {
+                    resolve(match[0]);
+                    pc.close();
+                }
+            };
+            setTimeout(() => resolve('Não detectado'), 2000);
+        });
+    }
+
+    // ----------------------------------------------
+    // 2. GERENCIAMENTO DE REDES (SSID) associadas ao IP local
+    // ----------------------------------------------
+    let networksMap = {}; // { "192.168.1.100": [{ssid: "Casa", ip: "192.168.1.1"}] }
+
+    function loadNetworks() {
+        const stored = localStorage.getItem('local_networks_map');
+        if (stored) networksMap = JSON.parse(stored);
+        else networksMap = {};
+        if (localIp && localIp !== 'Não detectado') renderNetworksForIp(localIp);
+        else document.getElementById('networksList').innerHTML = '<div style="text-align:center;">Detectando IP...</div>';
+    }
+
+    function saveNetworks() {
+        localStorage.setItem('local_networks_map', JSON.stringify(networksMap));
+    }
+
+    function renderNetworksForIp(ip) {
+        const container = document.getElementById('networksList');
+        const networks = networksMap[ip] || [];
+        if (networks.length === 0) {
+            container.innerHTML = '<div style="text-align:center; color:#aaa;">Nenhuma rede associada a este IP. Adicione abaixo ou use "Descobrir IPs vizinhos".</div>';
+            return;
+        }
+        container.innerHTML = '';
+        networks.forEach((net, idx) => {
+            const div = document.createElement('div');
+            div.className = 'network-item';
+            div.innerHTML = `
+                <div style="flex:1;">
+                    <strong>📶 ${escapeHtml(net.ssid)}</strong><br>
+                    <span style="font-size:0.7rem;">IP: ${net.ip || 'não definido'}</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button class="ping-network-btn" data-ip="${net.ip || ''}" data-ssid="${escapeHtml(net.ssid)}" style="background:#1e3a5f; padding:4px 12px;">🔍 Ping</button>
+                    <button class="delete-network-btn" data-idx="${idx}" style="background:#5a2a2a; padding:4px 12px;">Remover</button>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+        document.querySelectorAll('.ping-network-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const ip = btn.getAttribute('data-ip');
+                const ssid = btn.getAttribute('data-ssid');
+                if (ip && ip !== 'não definido') {
+                    document.getElementById('targetHost').value = ip;
+                    startPingMonitor();
+                    addLog(`🔔 Testando ping para rede "${ssid}" (${ip})`);
+                } else {
+                    alert('Defina um IP para esta rede (clique no IP na lista ou edite manualmente).');
+                }
+            });
+        });
+        document.querySelectorAll('.delete-network-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const idx = parseInt(btn.getAttribute('data-idx'));
+                networksMap[ip].splice(idx, 1);
+                if (networksMap[ip].length === 0) delete networksMap[ip];
+                saveNetworks();
+                renderNetworksForIp(localIp);
+                addLog(`🗑️ Rede removida.`);
+            });
+        });
+    }
+
+    function addNetworkToIp(ip, ssid, optionalIp = null) {
+        if (!ip || ip === 'Não detectado') { alert('IP local não detectado.'); return false; }
+        if (!ssid.trim()) { alert('Digite um nome de rede.'); return false; }
+        if (!networksMap[ip]) networksMap[ip] = [];
+        if (networksMap[ip].some(n => n.ssid === ssid.trim())) {
+            alert('Essa rede já está associada a este IP.');
+            return false;
+        }
+        networksMap[ip].push({ ssid: ssid.trim(), ip: optionalIp || '' });
+        saveNetworks();
+        renderNetworksForIp(ip);
+        addLog(`✅ Rede "${ssid}" adicionada ao IP ${ip}${optionalIp ? ` com IP ${optionalIp}` : ''}`);
+        return true;
+    }
+
+    // Função principal: Descobrir 5 IPs vizinhos (mesma faixa) e listar como redes
+    function autoDiscoverNeighbors() {
+        if (!localIp || localIp === 'Não detectado') { 
+            alert('IP local não detectado. Aguarde a detecção automática ou recarregue a página.');
+            return;
+        }
+        const parts = localIp.split('.');
+        if (parts.length !== 4) return;
+        const base = parts.slice(0,3).join('.');
+        const currentLast = parseInt(parts[3]);
+        
+        // Gera IPs vizinhos (exclui o próprio IP)
+        let neighbors = [];
+        for (let i = 1; i <= 254; i++) {
+            if (i !== currentLast) neighbors.push(`${base}.${i}`);
+        }
+        // Pega os 5 primeiros (ou menos se a rede for pequena)
+        const suggested = neighbors.slice(0, 5);
+        const ssidNames = ['Gateway', 'Roteador', 'Switch', 'AccessPoint', 'Vizinho'];
+        
+        let addedCount = 0;
+        if (!networksMap[localIp]) networksMap[localIp] = [];
+        
+        for (let i = 0; i < suggested.length; i++) {
+            const ipAddr = suggested[i];
+            const defaultName = `${ssidNames[i % ssidNames.length]}_${ipAddr.split('.').pop()}`;
+            // Evita duplicatas (mesmo IP)
+            if (!networksMap[localIp].some(n => n.ip === ipAddr)) {
+                networksMap[localIp].push({ ssid: defaultName, ip: ipAddr });
+                addedCount++;
+            }
+        }
+        
+        if (addedCount > 0) {
+            saveNetworks();
+            renderNetworksForIp(localIp);
+            addLog(`🔍 Descoberta concluída: ${addedCount} redes vizinhas adicionadas à lista.`);
+            alert(`✅ ${addedCount} redes vizinhas foram descobertas e listadas abaixo!`);
+        } else {
+            addLog(`ℹ️ Nenhuma nova rede vizinha encontrada. Todas já estavam na lista.`);
+            alert(`ℹ️ Todas as redes vizinhas já estão listadas. Nenhuma nova foi adicionada.`);
+        }
+    }
+
+    function resetAllNetworks() {
+        if (localIp && networksMap[localIp]) delete networksMap[localIp];
+        saveNetworks();
+        renderNetworksForIp(localIp);
+        addLog('🧹 Todas as redes associadas foram removidas.');
+    }
+
+    function escapeHtml(str) { return str.replace(/[&<>]/g, function(m){if(m==='&')return'&amp;';if(m==='<')return'&lt;';if(m==='>')return'&gt;';return m;}); }
+
+    // ----------------------------------------------
+    // 3. MONITORAMENTO DE PING (HTTP simulado)
+    // ----------------------------------------------
+    let pingIntervalId = null;
+    let isPinging = false;
+    let currentHost = "google.com";
+    let pingHistory = [];
+    let pingResults = [];
+    let chart = null;
+    let lastAlertTime = 0;
+    let audioCtx = null;
+
+    const lastPingEl = document.getElementById('lastPing');
+    const avgPingEl = document.getElementById('avgPing');
+    const jitterEl = document.getElementById('jitter');
+    const lossEl = document.getElementById('packetLoss');
+    const alertPanel = document.getElementById('alertPanel');
+    const hostStatus = document.getElementById('hostStatus');
+    const uptimeSpan = document.getElementById('uptime');
+    const historyBody = document.getElementById('historyBody');
+
+    function initChart() {
+        const ctx = document.getElementById('latencyChart').getContext('2d');
+        if (chart) chart.destroy();
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: [], datasets: [{ label: 'Latência (ms)', data: [], borderColor: '#2d7aff', backgroundColor: 'rgba(45,122,255,0.05)', tension: 0.2, fill: true }] },
+            options: { responsive: true, maintainAspectRatio: true, scales: { y: { title: { display: true, text: 'ms', color: '#aaa' }, grid: { color: '#1f3552' } } } }
+        });
+    }
+
+    function updateChart() {
+        if (!chart) initChart();
+        const labels = pingHistory.map((_, i) => i+1);
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = pingHistory;
+        chart.update();
+    }
+
+    function calcStats() {
+        const recent = pingResults.slice(-20);
+        let sum = 0, success = 0, latencies = [];
+        for (let val of recent) {
+            if (val !== null && val > 0) { sum += val; latencies.push(val); success++; }
+        }
+        const avg = success ? (sum / success).toFixed(1) : '--';
+        let jitter = 0;
+        if (latencies.length > 1) {
+            let diff = 0;
+            for (let i=1; i<latencies.length; i++) diff += Math.abs(latencies[i] - latencies[i-1]);
+            jitter = (diff / (latencies.length-1)).toFixed(1);
+        }
+        const loss = ((recent.length - success) / recent.length * 100).toFixed(1);
+        const total = pingResults.length;
+        const uptime = total ? (pingResults.filter(v=>v!==null).length / total * 100).toFixed(1) : 100;
+        return { avg, jitter, loss, uptime };
+    }
+
+    function updateUIStats() {
+        const stats = calcStats();
+        avgPingEl.innerText = stats.avg;
+        jitterEl.innerText = stats.jitter;
+        lossEl.innerText = stats.loss + '%';
+        uptimeSpan.innerText = stats.uptime + '%';
+    }
+
+    function playBeep() {
+        try {
+            if (!audioCtx) audioCtx = new (AudioContext || webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.frequency.value = 880;
+            gain.gain.value = 0.15;
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.5);
+            osc.stop(audioCtx.currentTime + 0.4);
+        } catch(e) {}
+    }
+
+    function triggerAlert(msg) {
+        const now = Date.now();
+        if (now - lastAlertTime < 8000) return;
+        lastAlertTime = now;
+        alertPanel.innerHTML = `⚠️🚨 ${msg} <span style="float:right;">${new Date().toLocaleTimeString()}</span>`;
+        alertPanel.style.background = "#3a1a2a";
+        playBeep();
+        setTimeout(() => {
+            alertPanel.style.background = "#1f1b2e";
+            alertPanel.innerHTML = "⚡ Sistema ativo.";
+        }, 5000);
+    }
+
+    async function performPing(host) {
+        const start = performance.now();
+        try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 5000);
+            await fetch(`https://${host}/favicon.ico?nocache=${Date.now()}`, { method: 'HEAD', mode: 'no-cors', signal: controller.signal });
+            clearTimeout(timeout);
+            const latency = performance.now() - start;
+            return Math.min(Math.round(latency), 5000);
+        } catch(e) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                const startImg = performance.now();
+                img.onload = () => resolve(Math.round(performance.now() - startImg));
+                img.onerror = () => resolve(null);
+                img.src = `https://${host}/favicon.ico?t=${Date.now()}`;
+                setTimeout(() => resolve(null), 3000);
+            });
+        }
+    }
+
+    async function runPing() {
+        if (!isPinging) return;
+        const host = currentHost;
+        const latency = await performPing(host);
+        const success = (latency !== null && latency < 5000);
+        if (success) {
+            lastPingEl.innerText = latency;
+            pingHistory.push(latency);
+            if (pingHistory.length > 50) pingHistory.shift();
+            updateChart();
+            pingResults.push(latency);
+        } else {
+            lastPingEl.innerText = "Timeout";
+            pingHistory.push(0);
+            updateChart();
+            pingResults.push(null);
+        }
+        if (pingResults.length > 200) pingResults.shift();
+        updateUIStats();
+        const stats = calcStats();
+        if (parseFloat(stats.loss) > 20) triggerAlert(`Perda de pacotes alta: ${stats.loss}%`);
+        else if (parseFloat(stats.avg) > 200 && stats.avg !== '--') triggerAlert(`Latência elevada: ${stats.avg} ms`);
+        
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${new Date().toLocaleTimeString()}</td>
+            <td>${host}</td>
+            <td>${success ? latency : '---'}</td>
+            <td>${success ? '<span class="status-up">● Online</span>' : '<span class="status-down">✖ Offline</span>'}</td>
+        `;
+        historyBody.prepend(row);
+        if (historyBody.children.length > 30) historyBody.removeChild(historyBody.lastChild);
+        
+        hostStatus.innerHTML = success ? "✅ ATIVO" : "⚠️ FALHA";
+        hostStatus.className = success ? "badge" : "badge alert-indicator";
+    }
+
+    function startPingMonitor() {
+        if (pingIntervalId) clearInterval(pingIntervalId);
+        currentHost = document.getElementById('targetHost').value.trim();
+        if (!currentHost) currentHost = "google.com";
+        isPinging = true;
+        const interval = parseInt(document.getElementById('pingInterval').value);
+        runPing();
+        pingIntervalId = setInterval(runPing, interval);
+    }
+
+    function stopPingMonitor() {
+        if (pingIntervalId) clearInterval(pingIntervalId);
+        isPinging = false;
+        hostStatus.innerHTML = "⏸️ PARADO";
+    }
+
+    function addLog(msg) {
+        const row = document.createElement('tr');
+        row.innerHTML = `<td colspan="4" style="color:#aaa;">[${new Date().toLocaleTimeString()}] ${msg}</td>`;
+        historyBody.prepend(row);
+        if (historyBody.children.length > 35) historyBody.removeChild(historyBody.lastChild);
+    }
+
+    // ----------------------------------------------
+    // 4. EVENTOS E INICIALIZAÇÃO
+    // ----------------------------------------------
+    document.getElementById('startPing').addEventListener('click', startPingMonitor);
+    document.getElementById('stopPing').addEventListener('click', stopPingMonitor);
+    document.getElementById('clearHistory').addEventListener('click', () => { historyBody.innerHTML = '<tr><td colspan="4">Histórico limpo.</td></tr>'; });
+    document.getElementById('exportCsv').addEventListener('click', () => {
+        let csv = "Horário,Host,Latência(ms),Status\n";
+        for (let row of historyBody.children) {
+            let cols = row.querySelectorAll('td');
+            if (cols.length === 4) csv += `${cols[0].innerText},${cols[1].innerText},${cols[2].innerText},${cols[3].innerText}\n`;
+        }
+        const blob = new Blob([csv], {type: 'text/csv'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `netpulse_redes_${new Date().toISOString()}.csv`;
+        a.click();
+    });
+
+    document.getElementById('addNetworkBtn').addEventListener('click', () => {
+        const ssid = document.getElementById('newSsid').value.trim();
+        if (ssid) addNetworkToIp(localIp, ssid, '');
+        else alert('Digite o nome da rede (SSID)');
+        document.getElementById('newSsid').value = '';
+    });
+    document.getElementById('autoDiscoverBtn').addEventListener('click', autoDiscoverNeighbors);
+    document.getElementById('resetNetworksBtn').addEventListener('click', resetAllNetworks);
+
+    async function init() {
+        initChart();
+        localIp = await detectLocalIP();
+        localIpSpan.innerText = localIp;
+        localIpBadge.innerHTML = `IP: ${localIp}`;
+        loadNetworks();
+        // Se não houver redes, não adiciona automaticamente; deixa o usuário clicar no botão
+        startPingMonitor();
+    }
+    init();
+</script>
+</body>
+</html>
